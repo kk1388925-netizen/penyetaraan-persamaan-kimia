@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kalkulator Penyetaraan Reaksi Kimia — Gauss-Jordan</title>
+<style>
+:root{--bg:#f3f6fb;--card:#fff;--ink:#172033;--muted:#64748b;--line:#dce4ef;--primary:#155eef;--primary2:#0b4acb;--good:#087443;--bad:#b42318;--soft:#eef4ff;--shadow:0 12px 35px rgba(20,40,80,.08)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
+header{background:linear-gradient(120deg,#102a56,#155eef);color:#fff;padding:30px 18px 28px}
+.wrap{max-width:1100px;margin:auto;padding:0 16px}header h1{margin:0 0 7px;font-size:clamp(23px,4vw,34px);line-height:1.2}header p{margin:0;color:#dbe8ff}
+main{padding:24px 0 50px}.layout{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(270px,.8fr);gap:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;box-shadow:var(--shadow);margin-bottom:18px}
+h2{font-size:19px;margin:0 0 13px}h3{font-size:16px;margin:20px 0 9px}
+label{display:block;font-weight:650;margin:0 0 7px}input{width:100%;padding:13px 14px;border:1px solid #b9c7d9;border-radius:10px;font:inherit;font-size:16px;outline:none}input:focus{border-color:var(--primary);box-shadow:0 0 0 3px #155eef1c}
+button{border:0;border-radius:10px;padding:11px 16px;font:inherit;font-weight:700;cursor:pointer;background:var(--primary);color:#fff}button:hover{background:var(--primary2)}button.secondary{background:#eaf0f8;color:#24344d}button.secondary:hover{background:#dce7f5}.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px}
+.examples{display:flex;gap:7px;flex-wrap:wrap;margin-top:13px}.examples button{font-size:12px;padding:7px 10px}
+.hint,.muted{color:var(--muted);font-size:13px}.hint{margin:8px 0 0}
+.result{display:none}.status{padding:12px 14px;border-radius:10px;background:#e9f8f0;color:var(--good);font-weight:700;margin-bottom:13px}.error{background:#fff0ef;color:var(--bad);padding:12px;border-radius:10px}
+.equation{font-size:clamp(19px,3vw,27px);font-weight:750;line-height:1.6;overflow-wrap:anywhere;padding:14px;background:#f6f9ff;border:1px solid #dbe7ff;border-radius:12px}
+sub{font-size:.72em}.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:13px}.metric{background:#f7f9fc;border:1px solid var(--line);border-radius:10px;padding:10px}.metric b{display:block;font-size:20px}.metric span{font-size:12px;color:var(--muted)}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{border:1px solid var(--line);padding:8px 9px;text-align:center;white-space:nowrap}th{background:#f1f5fb}td.rowhead{text-align:left;font-weight:700;background:#f8fafc}
+.matrix-wrap{overflow:auto;border:1px solid var(--line);border-radius:10px;margin:9px 0 14px}
+.step{border:1px solid var(--line);border-radius:11px;margin:10px 0;overflow:hidden}.step summary{cursor:pointer;padding:11px 13px;background:#f7f9fc;font-weight:700}.step .inside{padding:12px}
+.pill{display:inline-block;background:var(--soft);color:#1649a5;border-radius:99px;padding:3px 9px;font-size:12px;font-weight:700}
+.note{border-left:3px solid #f0ad35;background:#fff9eb;padding:11px 13px;border-radius:7px;color:#6b4b0b;font-size:13px}
+ul{padding-left:19px}.small{font-size:12px;color:var(--muted)}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:12px}
+@media(max-width:800px){.layout{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(3,1fr)}.card{padding:16px}}
+@media(max-width:420px){.metrics{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1>Kalkulator Penyetaraan Reaksi Kimia</h1><p>Metode aljabar matriks • Eliminasi Gauss–Jordan • Pecahan eksak BigInt</p></div></header>
+<main class="wrap">
+<div class="layout">
+<section>
+<div class="card">
+<h2>Masukkan persamaan reaksi</h2>
+<label for="reaction">Persamaan belum setara</label>
+<input id="reaction" spellcheck="false" autocomplete="off" value="Fe + O2 -> Fe2O3" placeholder="Contoh: Fe + O2 -> Fe2O3">
+<p class="hint">Pisahkan setiap zat dengan tanda +. Gunakan →, -&gt;, atau = sebagai pemisah reaktan dan produk.</p>
+<div class="actions"><button id="solveBtn">Setarakan reaksi</button><button class="secondary" id="clearBtn">Hapus</button></div>
+<div class="examples">
+<button class="secondary" data-eq="H2 + O2 -> H2O">Air</button>
+<button class="secondary" data-eq="Al + HCl -> AlCl3 + H2">Aluminium</button>
+<button class="secondary" data-eq="C2H6 + O2 -> CO2 + H2O">Pembakaran</button>
+<button class="secondary" data-eq="KMnO4 + HCl -> KCl + MnCl2 + H2O + Cl2">Redoks</button>
+<button class="secondary" data-eq="Ca(OH)2 + H3PO4 -> Ca3(PO4)2 + H2O">Kurung</button>
+<button class="secondary" data-eq="CuSO4·5H2O -> CuSO4 + H2O">Hidrat</button>
+<button class="secondary" data-eq="Fe^3+ + e^- -> Fe^2+">Ion</button>
+</div>
+</div>
+<div class="card result" id="result" aria-live="polite"></div>
+</section>
+<aside>
+<div class="card">
+<h2>Format yang didukung</h2>
+<ul>
+<li>Unsur dan indeks: <code>H2SO4</code>, <code>Fe2O3</code></li>
+<li>Kurung bertingkat: <code>Al2(SO4)3</code>, <code>K4[Fe(CN)6]</code></li>
+<li>Hidrat: <code>CuSO4·5H2O</code> atau <code>CuSO4.5H2O</code></li>
+<li>Muatan ion dengan caret: <code>Fe^3+</code>, <code>SO4^2-</code>, <code>e^-</code></li>
+<li>Fase opsional: <code>(s)</code>, <code>(l)</code>, <code>(g)</code>, <code>(aq)</code></li>
+</ul>
+<div class="note"><b>Catatan penting:</b> masukkan rumus setiap zat tanpa koefisien awal. Contoh benar: <code>H2 + O2 -&gt; H2O</code>, bukan <code>2H2 + O2 -&gt; 2H2O</code>. Program mencari koefisiennya sendiri.</div>
+</div>
+<div class="card">
+<h2>Bagaimana algoritmanya?</h2>
+<ol>
+<li>Parser menghitung atom tiap unsur pada setiap senyawa.</li>
+<li>Program membentuk matriks komposisi. Reaktan bertanda positif dan produk negatif.</li>
+<li>Gauss–Jordan mengubah matriks menjadi RREF dengan operasi baris elementer.</li>
+<li>Variabel bebas dicari agar semua koefisien bernilai positif.</li>
+<li>Koefisien pecahan diubah menjadi bilangan bulat terkecil yang ditemukan.</li>
+<li>Hasil diverifikasi ulang untuk setiap unsur dan muatan.</li>
+</ol>
+<p class="small">Semua operasi pecahan menggunakan BigInt, sehingga tidak bergantung pada pembulatan floating-point.</p>
+</div>
+</aside>
+</div>
+</main>
+<footer>Kalkulator edukasi kimia • Jalankan langsung secara lokal di browser modern</footer>
+<script>
+"use strict";
+
+// ---------- ARITMETIKA PECAHAN EKSAK ----------
+function absBI(x){return x<0n?-x:x}
+function gcd(a,b){a=absBI(a);b=absBI(b);while(b!==0n){[a,b]=[b,a%b]}return a}
+function lcm(a,b){if(a===0n||b===0n)return 0n;return absBI((a/gcd(a,b))*b)}
+function F(n,d=1n){
+  if(d===0n)throw Error("Penyebut pecahan tidak boleh nol.");
+  if(d<0n){n=-n;d=-d}
+  const g=gcd(n,d)||1n;return [n/g,d/g]
+}
+const f0=()=>F(0n), f1=()=>F(1n);
+function add(a,b){return F(a[0]*b[1]+b[0]*a[1],a[1]*b[1])}
+function neg(a){return F(-a[0],a[1])}
+function sub(a,b){return add(a,neg(b))}
+function mul(a,b){return F(a[0]*b[0],a[1]*b[1])}
+function div(a,b){if(b[0]===0n)throw Error("Pembagian dengan nol.");return F(a[0]*b[1],a[1]*b[0])}
+function isZero(a){return a[0]===0n}
+function fstr(a){return a[1]===1n?String(a[0]):`${a[0]}/${a[1]}`}
+function cloneMatrix(A){return A.map(r=>r.map(x=>F(x[0],x[1])))}
+
+// ---------- PARSER FORMULA KIMIA ----------
+function parseFormula(raw){
+  let s=raw.replace(/\s+/g,"");
+  // Buang penanda fase, bila ditulis di ujung rumus.
+  s=s.replace(/\((?:aq|s|l|g)\)$/i,"");
+  if(!s)throw Error("Ada rumus kimia yang kosong.");
+
+  // Muatan harus ditulis eksplisit dengan caret, misalnya SO4^2-.
+  let charge=0;
+  const cm=s.match(/^(.*)\^(\d*)([+-])$/);
+  if(cm){s=cm[1];const mag=cm[2]?Number(cm[2]):1;if(!Number.isSafeInteger(mag)||mag<1)throw Error("Muatan ion tidak valid.");charge=(cm[3]==="+"?1:-1)*mag}
+  if(s==="e"||s==="electron"){if(charge===0)throw Error("Elektron harus ditulis e^- atau e^+.");return {"@charge":charge}}
+
+  // Titik tengah atau titik biasa memisahkan bagian hidrat.
+  const parts=s.split(/[·⋅.]/);
+  if(parts.some(p=>!p))throw Error("Format hidrat tidak valid.");
+  const total={};
+  for(let part of parts){
+    let multiplier=1;
+    const lead=part.match(/^(\d+)(?=[A-Z[(])/);
+    if(lead){multiplier=Number(lead[1]);part=part.slice(lead[1].length)}
+    if(!Number.isSafeInteger(multiplier)||multiplier<1)throw Error("Pengali hidrat tidak valid.");
+    const tokens=part.match(/[A-Z][a-z]?|\d+|[()[\]]/g);
+    if(!tokens||tokens.join("")!==part)throw Error("Rumus tidak dikenali: "+raw);
+    let pos=0;
+    function group(expected=null){
+      const out={};let got=false;
+      while(pos<tokens.length){
+        const t=tokens[pos];
+        if(t===")"||t==="]"){
+          if(!expected||t!==expected)throw Error("Tanda kurung pada "+raw+" tidak berpasangan.");
+          pos++;return out;
+        }
+        if(t==="("||t==="["){
+          pos++;const inner=group(t==="("?")":"]");
+          let n=1;if(/^\d+$/.test(tokens[pos]||""))n=Number(tokens[pos++]);
+          if(!Number.isSafeInteger(n)||n<1)throw Error("Indeks setelah kurung harus bilangan bulat positif.");
+          for(const k in inner)out[k]=(out[k]||0)+inner[k]*n;
+          got=true;
+        }else if(/^[A-Z][a-z]?$/.test(t)){
+          pos++;let n=1;if(/^\d+$/.test(tokens[pos]||""))n=Number(tokens[pos++]);
+          if(!Number.isSafeInteger(n)||n<1)throw Error("Indeks atom harus bilangan bulat positif.");
+          out[t]=(out[t]||0)+n;got=true;
+        }else throw Error("Angka indeks atau tanda kurung tidak pada tempatnya dalam "+raw+".");
+      }
+      if(expected)throw Error("Tanda kurung belum ditutup pada "+raw+".");
+      if(!got)throw Error("Bagian rumus kosong: "+raw);
+      return out;
+    }
+    const parsed=group();
+    if(pos!==tokens.length)throw Error("Rumus tidak terbaca seluruhnya: "+raw);
+    for(const k in parsed)total[k]=(total[k]||0)+parsed[k]*multiplier;
+  }
+  if(charge!==0)total["@charge"]=charge;
+  return total;
+}
+
+// ---------- PEMBENTUKAN MATRIKS ----------
+function splitReaction(input){
+  const normalized=input.replace(/→|⟶|⟹|=/g,"->");
+  const parts=normalized.split("->");
+  if(parts.length!==2)throw Error("Gunakan tepat satu pemisah reaksi, misalnya -> atau →.");
+  const splitSide=x=>{
+    // Tanda + yang mengikuti notasi ^2+ adalah muatan, bukan pemisah zat.
+    const out=[];let start=0;
+    for(let i=0;i<x.length;i++)if(x[i]==="+"){
+      const before=x.slice(start,i).trimEnd();
+      if(/\^\d*$/.test(before))continue;
+      out.push(x.slice(start,i).trim());start=i+1;
+    }
+    out.push(x.slice(start).trim());
+    return out.filter(Boolean);
+  };
+  const left=splitSide(parts[0]),right=splitSide(parts[1]);
+  if(!left.length||!right.length)throw Error("Reaktan dan produk harus sama-sama diisi.");
+  return {left,right,compounds:[...left,...right]};
+}
+function buildSystem(left,right){
+  const compounds=[...left,...right],parsed=compounds.map(parseFormula);
+  const keys=[...new Set(parsed.flatMap(p=>Object.keys(p)))];
+  const atomKeys=keys.filter(k=>k!=="@charge").sort((a,b)=>a.localeCompare(b));
+  if(keys.includes("@charge"))atomKeys.push("@charge");
+  const matrix=atomKeys.map(k=>parsed.map((p,j)=>BigInt((p[k]||0)*(j<left.length?1:-1))));
+  return {matrix,keys:atomKeys,parsed,compounds};
+}
+
+// ---------- GAUSS-JORDAN DENGAN JEJAK SETIAP OPERASI ----------
+function rrefWithTrace(integerMatrix){
+  if(!integerMatrix.length)throw Error("Tidak ada unsur yang dapat disetarakan.");
+  const A=integerMatrix.map(row=>row.map(x=>F(x)));
+  const rows=A.length,cols=A[0].length,trace=[];
+  let pr=0;const pivots=[];
+  const snap=()=>cloneMatrix(A);
+  for(let col=0;col<cols&&pr<rows;col++){
+    let sel=pr;while(sel<rows&&isZero(A[sel][col]))sel++;
+    if(sel===rows)continue;
+    if(sel!==pr){
+      [A[pr],A[sel]]=[A[sel],A[pr]];
+      trace.push({op:`Tukar baris R${pr+1} ↔ R${sel+1}`,detail:`Menempatkan pivot bukan nol pada kolom ${col+1}.`,matrix:snap()});
+    }
+    const pivot=F(A[pr][col][0],A[pr][col][1]);
+    if(!(pivot[0]===1n&&pivot[1]===1n)){
+      for(let j=0;j<cols;j++)A[pr][j]=div(A[pr][j],pivot);
+      trace.push({op:`Skalakan R${pr+1} ← R${pr+1} ÷ (${fstr(pivot)})`,detail:"Membuat elemen pivot menjadi 1.",matrix:snap()});
+    }
+    for(let r=0;r<rows;r++){
+      if(r===pr||isZero(A[r][col]))continue;
+      const factor=F(A[r][col][0],A[r][col][1]);
+      for(let j=0;j<cols;j++)A[r][j]=sub(A[r][j],mul(factor,A[pr][j]));
+      trace.push({op:`Eliminasi R${r+1} ← R${r+1} − (${fstr(factor)})R${pr+1}`,detail:`Menghilangkan elemen pada kolom pivot ${col+1}.`,matrix:snap()});
+    }
+    pivots.push(col);pr++;
+  }
+  return {matrix:A,pivotCols:pivots,freeCols:Array.from({length:cols},(_,i)=>i).filter(i=>!pivots.includes(i)),rank:pr,trace};
+}
+
+// ---------- PENCARIAN VEKTOR KOEFISIEN POSITIF ----------
+function solveForFree(rref,freeValues){
+  const {matrix,pivotCols}=rref,n=matrix[0].length;
+  const x=Array(n).fill(null);
+  rref.freeCols.forEach((c,i)=>x[c]=F(BigInt(freeValues[i])));
+  for(let i=pivotCols.length-1;i>=0;i--){
+    const p=pivotCols[i];let sum=f0();
+    for(let j=0;j<n;j++)if(j!==p&&!isZero(matrix[i][j])&&x[j]!==null)sum=add(sum,mul(matrix[i][j],x[j]));
+    x[p]=neg(sum);
+  }
+  return x;
+}
+function primitivePositive(x){
+  if(x.some(v=>v===null||v[0]<=0n))return null;
+  let den=1n;for(const v of x)den=lcm(den,v[1]);
+  let ints=x.map(v=>v[0]*(den/v[1]));
+  let g=ints.reduce((a,b)=>gcd(a,b),0n)||1n;
+  ints=ints.map(v=>v/g);
+  return ints.every(v=>v>0n)?ints:null;
+}
+function findPositive(rref,options={}){
+  const free=rref.freeCols,n=rref.matrix[0].length;
+  if(!free.length)throw Error("Hanya ditemukan solusi nol; tidak ada derajat kebebasan untuk koefisien.");
+  // Nullity satu: seluruh solusi sebanding, sehingga cukup uji parameter 1.
+  if(free.length===1){
+    const x=solveForFree(rref,[1]),coeff=primitivePositive(x);
+    if(!coeff)throw Error("Tidak ada solusi dengan seluruh koefisien positif untuk susunan zat ini.");
+    return {coeff,attempts:1,bound:1,method:"Solusi eksak satu variabel bebas"};
+  }
+  // Enumerasi terurut untuk nullity > 1. Batas dan node cap dinyatakan agar
+  // program tidak mengunci browser pada sistem dengan banyak variabel bebas.
+  const MAX_BOUND=40,MAX_NODES=700000,MAX_NULLITY=7;
+  if(free.length>MAX_NULLITY)throw Error(`Jumlah variabel bebas (${free.length}) terlalu besar untuk pencarian browser. Sistem memiliki nullity ${free.length}; kurangi jumlah spesies atau gunakan solver integer programming khusus.`);
+  let nodes=0,best=null,bestSum=null,bestBound=0;
+  const vals=Array(free.length).fill(1);
+  function visit(depth,bound){
+    if(nodes>=MAX_NODES)return;
+    if(depth===free.length){
+      nodes++;
+      const candidate=primitivePositive(solveForFree(rref,vals));
+      if(candidate){
+        const sum=candidate.reduce((a,b)=>a+b,0n);
+        if(bestSum===null||sum<bestSum){best=candidate;bestSum=sum;bestBound=bound}
+      }
+      return;
+    }
+    for(let v=1;v<=bound&&nodes<MAX_NODES;v++){vals[depth]=v;visit(depth+1,bound)}
+  }
+  for(let bound=1;bound<=MAX_BOUND&&nodes<MAX_NODES;bound++){
+    visit(0,bound);
+    // Setelah seluruh kisi sampai bound diperiksa, koefisien minimum yang
+    // ditemukan pada kisi tersebut dapat dibandingkan dengan hasil sebelumnya.
+    if(best&&bestSum!==null){
+      // Teruskan beberapa bound? Setiap solusi dengan free parameter <= bound
+      // sudah dievaluasi; untuk minimalitas global, bound berikutnya bisa memberi
+      // koefisien lebih kecil setelah reduksi primitif. Cari sampai batas yang ditetapkan.
+    }
+  }
+  if(!best)throw Error(`Tidak ditemukan solusi positif dalam ${nodes.toLocaleString("id-ID")} percobaan (batas parameter ${MAX_BOUND}). Persamaan mungkin memerlukan parameter lebih besar, tidak memiliki solusi positif, atau pencarian perluasan khusus.`);
+  return {coeff:best,attempts:nodes,bound:bestBound,method:"Pencarian kisi parameter integer terbatas"};
+}
+
+// ---------- VERIFIKASI DAN FORMAT ----------
+function verify(parsed,coeff,leftCount){
+  const keys=[...new Set(parsed.flatMap(p=>Object.keys(p)))];
+  return keys.map(k=>{
+    let L=0n,R=0n;
+    parsed.forEach((p,i)=>{const count=BigInt(p[k]||0);if(i<leftCount)L+=count*coeff[i];else R+=count*coeff[i]});
+    return {key:k,left:L,right:R,ok:L===R};
+  });
+}
+function htmlFormula(s){
+  // Escape teks terlebih dahulu, lalu format angka sebagai subskrip.
+  return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+    .replace(/(\d+)/g,"<sub>$1</sub>")
+    .replace(/\^<sub>(\d+)<\/sub>([+-])/g,"<sup>$1$2</sup>")
+    .replace(/\^([+-])/g,"<sup>$1</sup>")
+    .replace(/([·.])<sub>(\d+)<\/sub>(?=[A-Z[(])/g,"$1<span class=\"hydrate-coeff\">$2</span>");
+}
+function equationHTML(compounds,coeff,leftCount){
+  return compounds.map((f,i)=>{
+    const c=coeff[i]===1n?"":String(coeff[i]);
+    return c+htmlFormula(f);
+  }).reduce((acc,v,i)=>acc+(i===0?"":(i===leftCount?" → ":" + "))+v,"");
+}
+function matrixHTML(A,rowNames,colNames){
+  let h="<div class='matrix-wrap'><table><thead><tr><th>Unsur</th>"+colNames.map((x,i)=>`<th>x${i+1}<br><span class='small'>${htmlFormula(x)}</span></th>`).join("")+"</tr></thead><tbody>";
+  A.forEach((row,i)=>{h+=`<tr><td class="rowhead">${rowNames[i]==="@charge"?"Muatan":rowNames[i]}</td>${row.map(v=>`<td>${fstr(v)}</td>`).join("")}</tr>`});
+  return h+"</tbody></table></div>";
+}
+function showResult(data,solution,leftCount){
+  const {keys,parsed,compounds}=data,checks=verify(parsed,solution.coeff,leftCount);
+  if(checks.some(x=>!x.ok))throw Error("Verifikasi gagal: jumlah atom atau muatan tidak sama.");
+  const result=document.getElementById("result");
+  const equation=equationHTML(compounds,solution.coeff,leftCount);
+  const checkRows=checks.map(x=>`<tr><td class="rowhead">${x.key==="@charge"?"Muatan":x.key}</td><td>${x.left}</td><td>${x.right}</td><td style="color:var(--good);font-weight:700">✓</td></tr>`).join("");
+  const coeffText=solution.coeff.map(String).join(" : ");
+  result.innerHTML=`
+    <div class="status">✓ Reaksi berhasil disetarakan dan diverifikasi</div>
+    <div class="equation">${equation}</div>
+    <div class="metrics">
+      <div class="metric"><b>${keys.filter(k=>k!=="@charge").length}</b><span>Jenis unsur</span></div>
+      <div class="metric"><b>${compounds.length}</b><span>Spesies kimia</span></div>
+      <div class="metric"><b>${data.rref.rank}</b><span>Rank matriks</span></div>
+    </div>
+    <h3>Koefisien hasil</h3><p><span class="pill">${coeffText}</span></p>
+    <p class="muted">Metode solusi: ${solution.method}. Percobaan parameter: ${solution.attempts.toLocaleString("id-ID")}.</p>
+    <h3>Verifikasi atom dan muatan</h3>
+    <div class="matrix-wrap"><table><thead><tr><th>Besaran</th><th>Reaktan</th><th>Produk</th><th>Status</th></tr></thead><tbody>${checkRows}</tbody></table></div>
+    <h3>1. Matriks komposisi awal</h3>
+    <p class="muted">Kolom mengikuti urutan zat pada persamaan. Reaktan positif, produk negatif.</p>
+    ${matrixHTML(data.matrix.map(row=>row.map(v=>F(v))),keys,compounds)}
+    <h3>2. Proses eliminasi Gauss–Jordan</h3>
+    <p class="muted">Setiap operasi baris elementer dan matriks hasilnya ditampilkan di bawah ini.</p>
+    ${data.rref.trace.length?data.rref.trace.map((st,i)=>`<details class="step"><summary>Langkah ${i+1}: ${st.op}</summary><div class="inside"><p class="muted">${st.detail}</p>${matrixHTML(st.matrix,keys,compounds)}</div></details>`).join(""):"<p class='muted'>Matriks sudah berada dalam bentuk RREF; tidak diperlukan operasi baris tambahan.</p>"}
+    <h3>3. Matriks eselon baris tereduksi (RREF)</h3>
+    ${matrixHTML(data.rref.matrix,keys,compounds)}
+    <p><b>Rank:</b> ${data.rref.rank} &nbsp; <b>Variabel bebas:</b> ${data.rref.freeCols.length} &nbsp; <b>Kolom pivot:</b> ${data.rref.pivotCols.map(x=>"x"+(x+1)).join(", ")||"—"}.</p>
+    <h3>4. Penentuan koefisien</h3>
+    <p>Variabel bebas dipilih sebagai parameter positif, lalu variabel pivot dihitung dari persamaan RREF. Pecahan disamakan penyebutnya, kemudian seluruh koefisien dibagi FPB agar menjadi bilangan bulat relatif paling sederhana.</p>
+    <p><b>Vektor koefisien:</b> (${solution.coeff.map(String).join(", ")})</p>
+    <div class="note">Catatan batas matematis: untuk lebih dari satu variabel bebas, pencarian dilakukan pada kisi parameter integer sampai batas 40 dan maksimum 700.000 kombinasi. Program menjamin bahwa hasil yang ditampilkan memenuhi keseimbangan, tetapi pencarian terbatas ini tidak membuktikan bahwa hasil tersebut adalah solusi positif terkecil secara global untuk semua kemungkinan reaksi.</div>
+  `;
+  result.style.display="block";
+}
+function balanceReaction(){
+  const result=document.getElementById("result");
+  const input=document.getElementById("reaction").value.trim();
+  result.style.display="block";result.innerHTML="";
+  try{
+    if(!input)throw Error("Masukkan persamaan reaksi terlebih dahulu.");
+    const {left,right}=splitReaction(input);
+    const data=buildSystem(left,right);
+    const rref=rrefWithTrace(data.matrix);
+    data.rref=rref;
+    const solution=findPositive(rref);
+    solution.coeff=solution.coeff;
+    showResult(data,solution,left.length);
+  }catch(err){
+    result.innerHTML=`<div class="error"><b>⚠ Tidak dapat menyetarakan:</b><br>${String(err.message||err).replace(/</g,"&lt;").replace(/>/g,"&gt;")}</div>`;
+  }
+}
+document.getElementById("solveBtn").addEventListener("click",balanceReaction);
+document.getElementById("clearBtn").addEventListener("click",()=>{document.getElementById("reaction").value="";document.getElementById("result").style.display="none"});
+document.querySelectorAll("[data-eq]").forEach(btn=>btn.addEventListener("click",()=>{document.getElementById("reaction").value=btn.dataset.eq;balanceReaction()}));
+document.getElementById("reaction").addEventListener("keydown",e=>{if(e.key==="Enter")balanceReaction()});
+balanceReaction();
+</script>
+</body>
+</html>
